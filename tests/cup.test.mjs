@@ -7,13 +7,16 @@ const names=['seed','score','teams','migrate','mergeFixture','fixtureLocked','up
 const model=new Function('coursePreset',compile('app/model.ts')+';return {'+names.join(',')+'};')(coursePreset);
 const snapshot=JSON.parse(fs.readFileSync('data/match-snapshot.json','utf8'));
 const {applyMatchSnapshot}=new Function('snapshot','coursePreset','viennaDay',compile('app/match-snapshot.ts')+';return {applyMatchSnapshot};')(snapshot,coursePreset,model.viennaDay);
-const authNames=['digest','passwordHash','checkPassword','session','createSession','authDefaults'];
+const authNames=['digest','passwordHash','checkPassword','session','createSession','authDefaults','adminConfigured','validAdminPassword'];
 const auth=new Function(compile('app/cup-auth.ts')+';return {'+authNames.join(',')+'};')();
 let state=auth.authDefaults(model.upgradeEntries(model.seed('owner')));state.auth.admin=await auth.passwordHash('old-admin-password');state.matchSnapshotVersion=snapshot.version;let row={data:JSON.stringify(state),revision:0};
-const env={DB:{prepare(sql){return {bind(...args){return {async first(){return structuredClone(row)},async run(){if(sql.startsWith('UPDATE')){if(args[2]!==row.revision)return {meta:{changes:0}};row={data:args[0],revision:row.revision+1};}return {meta:{changes:1}};}};}};}}};
+const images=new Map();
+const env={DB:{prepare(sql){const exec=(...args)=>({async first(){if(sql.includes('FROM cup_image'))return images.has(args[0])?{data:images.get(args[0]).data}:null;return structuredClone(row)},async run(){if(sql.startsWith('UPDATE')){if(args[2]!==row.revision)return {meta:{changes:0}};row={data:args[0],revision:row.revision+1};}else if(sql.startsWith('INSERT OR IGNORE INTO cup_image')){if(!images.has(args[0]))images.set(args[0],{data:args[1],created:args[2]});}else if(sql.startsWith('DELETE FROM cup_image')){const keep=new Set(JSON.parse(args[1]));for(const [id,v] of images)if(v.created<args[0]&&!keep.has(id))images.delete(id);}return {meta:{changes:1}};}});return {...exec(),bind:exec};}}};
 const legacyImport=new Function('teams','mergeFixture',compile('app/legacy-import.ts')+';return importLegacy;')(model.teams,model.mergeFixture);
 const {publicBranding,validateBranding}=await import('data:text/javascript,'+encodeURIComponent(ts.transpile(fs.readFileSync('app/venues.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022})));
-const api=new Function('applyMatchSnapshot','publicBranding','validateBranding','importLegacy','env',...names,...authNames,'coursePreset',compile('app/api/cup/route.ts')+';return {GET,POST};')(applyMatchSnapshot,publicBranding,validateBranding,legacyImport,env,...names.map(k=>model[k]),...authNames.map(k=>auth[k]),coursePreset);
+const imageNames=['isImageRef','ensureImageTable','hasInlineImages','externalizeImages','pruneImages','imageResponse'];
+const imageApi=new Function(compile('app/cup-images.ts')+';return {'+imageNames.join(',')+'};')();
+const api=new Function('applyMatchSnapshot','publicBranding','validateBranding','importLegacy','env',...names,...authNames,...imageNames,'coursePreset',compile('app/api/cup/route.ts')+';return {GET,POST};')(applyMatchSnapshot,publicBranding,validateBranding,legacyImport,env,...names.map(k=>model[k]),...authNames.map(k=>auth[k]),...imageNames.map(k=>imageApi[k]),coursePreset);
 const request=(cookie='',token='',uid='')=>({headers:{...(cookie?{cookie}:{}),...(uid?{'oai-authenticated-user-id':uid}:{})},url:'https://example.test/api/cup?token='+token});
 async function get(cookie='',token='',uid=''){const q=request(cookie,token,uid);const response=await api.GET(new Request(q.url,{headers:q.headers}));assert.equal(response.status,200);return response.json();}
 async function post(body,cookie='',token='',uid=''){const q=request(cookie,token,uid);const response=await api.POST(new Request(q.url,{method:'POST',headers:{...q.headers,'Content-Type':'application/json'},body:JSON.stringify({revision:row.revision,...body})}));return {status:response.status,body:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};}
@@ -21,10 +24,10 @@ const ok=r=>assert.equal(r.status,200,JSON.stringify(r.body));const denied=r=>as
 let d=await get('','','owner');assert.equal(d.admin,false);assert.equal(d.canSetupAdmin,true);assert.equal(d.auth,undefined);assert.equal(d.owner,undefined);assert.equal(d.matches.length,3);
 denied(await post({action:'settings',...d.settings},'','','owner'));
 denied(await post({action:'admin-setup',password:'0427'},'','','intruder'));
-for(const pin of ['123','12345','abcd'])denied(await post({action:'admin-setup',password:pin},'','','owner'));
-let r=await post({action:'admin-setup',password:'0427'},'','','owner');ok(r);let admin=r.cookie;assert.ok(admin);assert.notEqual(JSON.parse(row.data).auth.admin.hash,'0427');
+for(const pin of ['0427','12345','short-pw','          '])denied(await post({action:'admin-setup',password:pin},'','','owner'));
+let r=await post({action:'admin-setup',password:'admin-test-password'},'','','owner');ok(r);let admin=r.cookie;assert.ok(admin);assert.notEqual(JSON.parse(row.data).auth.admin.hash,'admin-test-password');assert.equal(JSON.parse(row.data).auth.admin.kind,'password');
 d=await get(admin);assert.equal(d.admin,true);assert.equal(d.auth,undefined);assert.equal(d.profiles[d.matches[0].a].account.credential,undefined);
-denied(await post({action:'admin-setup',password:'0427'},'','','owner'));
+denied(await post({action:'admin-setup',password:'another-admin-password'},'','','owner'));
 denied(await post({action:'login',kind:'admin',password:'9999'}));
 const team=model.teams[0],other=model.teams[3];
 let rights={profile:true,roster:false,lineup:true,sign:true,verification:false,score:false,links:true};
@@ -138,8 +141,29 @@ d=await get();assert.equal(d.matches.filter(m=>m.snapshotVersion).length,81);ass
 ok(await post({action:'demo-clear'},admin));d=await get();assert.equal(d.matches.filter(m=>m.snapshotVersion).length,0);
 console.log('Passed: screenshot API import, admin-only reload, public demo names, 41 live / 40 final, existing duels retained, one-time migration and persistent clearing.');
 
-ok(await post({action:'admin-pin',password:'0809'},admin));assert.equal((await get(admin)).admin,false);
-r=await post({action:'login',kind:'admin',password:'0809'});ok(r);admin=r.cookie;ok(await post({action:'logout'},admin));assert.equal((await get(admin)).admin,false);
-for(let i=0;i<8;i++)denied(await post({action:'login',kind:'admin',password:'9999'}));denied(await post({action:'login',kind:'admin',password:'0809'}));
-for(let i=0;i<120;i++)denied(await post({action:'login',username:'flood'+i,password:'wrong-password'}));denied(await post({action:'login',kind:'admin',password:'0809'}));assert.ok(Object.keys(JSON.parse(row.data).auth.failures).length<=8,'failed logins must not grow without bound');
-console.log('Passed: PIN setup/login/logout, hashed credentials, session revocation, captain permissions, private fields, variable match/player counts, staggered starts, 9-hole scoring, configurable handicaps/points, optional reconciliation, shared standings, fixture signing/lock, and login attempt limits.');
+// A four-digit PIN can no longer be chosen. An existing legacy PIN still unlocks and is flagged until replaced.
+denied(await post({action:'admin-pin',password:'0809'},admin));
+const legacy=JSON.parse(row.data);legacy.auth.admin={...await auth.passwordHash('0809'),kind:'pin'};row.data=JSON.stringify(legacy);
+r=await post({action:'login',kind:'admin',password:'0809'});ok(r);admin=r.cookie;assert.equal((await get(admin)).adminPasswordWeak,true);assert.equal((await get()).adminPasswordWeak,false);
+ok(await post({action:'admin-pin',password:'new-admin-password'},admin));assert.equal((await get(admin)).admin,false);
+r=await post({action:'login',kind:'admin',password:'new-admin-password'});ok(r);admin=r.cookie;assert.equal((await get(admin)).adminPasswordWeak,false);ok(await post({action:'logout'},admin));assert.equal((await get(admin)).admin,false);
+for(let i=0;i<8;i++)denied(await post({action:'login',kind:'admin',password:'wrong-password'}));denied(await post({action:'login',kind:'admin',password:'new-admin-password'}));
+for(let i=0;i<120;i++)denied(await post({action:'login',username:'flood'+i,password:'wrong-password'}));denied(await post({action:'login',kind:'admin',password:'new-admin-password'}));assert.ok(Object.keys(JSON.parse(row.data).auth.failures).length<=8,'failed logins must not grow without bound');
+console.log('Passed: admin password setup/login/logout, legacy PIN upgrade, hashed credentials, session revocation, captain permissions, private fields, variable match/player counts, staggered starts, 9-hole scoring, configurable handicaps/points, optional reconciliation, shared standings, fixture signing/lock, and login attempt limits.');
+// Images live outside the main row: new uploads, existing inline data and signatures become same-origin references.
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+r=await post({action:'login',kind:'captain',username:'captain.one',password:'captain-test-password'});ok(r);captain=r.cookie;
+ok(await post({action:'profile',team,color:'#123456',secondary:'#173c30',logo:png},captain));
+let stored=JSON.parse(row.data);assert.ok(!row.data.includes('data:image'),'main row must not contain image data');assert.ok(imageApi.isImageRef(stored.profiles[team].logo));
+d=await get();assert.equal(d.profiles[team].logo,stored.profiles[team].logo);
+const imageRes=await imageApi.imageResponse(env.DB,stored.profiles[team].logo.split('id=')[1]);assert.equal(imageRes.status,200);assert.equal(imageRes.headers.get('Content-Type'),'image/png');assert.equal((await imageRes.arrayBuffer()).byteLength,70);
+assert.equal((await imageApi.imageResponse(env.DB,'0'.repeat(64))).status,404);assert.equal((await imageApi.imageResponse(env.DB,'../x')).status,404);
+ok(await post({action:'profile',team,color:'#654321',secondary:'#173c30',logo:stored.profiles[team].logo},captain));assert.equal(JSON.parse(row.data).profiles[team].logo,stored.profiles[team].logo);
+denied(await post({action:'profile',team,color:'#654321',secondary:'#173c30',logo:'/api/cup/image?id='+'a'.repeat(64)},captain));
+// Older databases with inline images are migrated on the next read.
+const inline=JSON.parse(row.data);inline.profiles[other].logo=png.replace('==','A=');inline.branding.sponsorLogo=png.replace('==','B=');row.data=JSON.stringify(inline);
+d=await get();stored=JSON.parse(row.data);assert.ok(!row.data.includes('data:image'));assert.ok(imageApi.isImageRef(stored.profiles[other].logo));assert.ok(imageApi.isImageRef(d.branding.sponsorLogo));
+// Replaced images are removed once they are no longer referenced and old enough.
+const oldId=stored.profiles[team].logo.split('id=')[1];ok(await post({action:'profile',team,color:'#654321',secondary:'#173c30',logo:''},captain));assert.ok(images.has(oldId),'recent images are kept');
+images.get(oldId).created=0;ok(await post({action:'profile',team,color:'#654321',secondary:'#173c30',logo:''},captain));assert.ok(!images.has(oldId));assert.ok(images.has(stored.profiles[other].logo.split('id=')[1]));
+console.log('Passed: logos, sponsor logo and signatures stored outside the main row, served as images, migrated from inline data and pruned when unused.');
