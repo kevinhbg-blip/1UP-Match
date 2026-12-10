@@ -16,7 +16,7 @@ export function publicBranding(value:any):Branding {
 export function validateBranding(value:any):Branding {
   if(!value||!(value.venueId===null||venues.some(v=>v.id===value.venueId)))throw Error('Bitte einen Golfplatz aus der Liste oder keinen Austragungsort wählen.');
   if(typeof value.sponsorName!=='string'||value.sponsorName.length>80)throw Error('Sponsorenname: maximal 80 Zeichen.');
-  if(typeof value.sponsorLogo!=='string'||value.sponsorLogo.length>150000||(value.sponsorLogo&&!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value.sponsorLogo)))throw Error('Sponsorenlogo als PNG, JPG oder WebP, maximal 110 KB.');
+  if(typeof value.sponsorLogo!=='string'||value.sponsorLogo.length>150000||(value.sponsorLogo&&!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value.sponsorLogo)&&!/^\/api\/cup\/image\?id=[0-9a-f]{64}$/.test(value.sponsorLogo)))throw Error('Sponsorenlogo als PNG, JPG oder WebP, maximal 110 KB.');
   return {venueId:value.venueId,sponsorName:value.sponsorName.trim(),sponsorLogo:value.sponsorLogo};
 }
 export function venuePresentation(value:any) {

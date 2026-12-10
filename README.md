@@ -13,7 +13,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 npm run dev
 ```
 
-Die SQL-Datei einmalig für eine neue lokale Datenbank ausführen. Anschließend http://127.0.0.1:5173/ öffnen. Die lokale Anmeldung /signin-with-chatgpt?return_to=/ verwendet ausschließlich die vom vorhandenen Starter bereitgestellte Testidentität. Unter Admin den eigenen PIN festlegen.
+Die SQL-Datei einmalig für eine neue lokale Datenbank ausführen. Anschließend http://127.0.0.1:5173/ öffnen. Die lokale Anmeldung /signin-with-chatgpt?return_to=/ verwendet ausschließlich die vom vorhandenen Starter bereitgestellte Testidentität. Unter Admin das eigene Admin-Passwort (mindestens 10 Zeichen) festlegen. Ein älterer 4-stelliger PIN funktioniert weiter, bis er im Admin-Bereich ersetzt wird.
 
 Die vollständige bisherige Browser-App ist unter /offline/ erreichbar. Bestehende Browserdaten einer anderen Website zuerst dort als JSON exportieren und in der neuen Offline-App importieren. Unter Admin → „1UP-Match-Daten aus GitHub übernehmen“ können vollständige Turnierdaten zusätzlich in die zentrale Datenbank übernommen werden.
 
