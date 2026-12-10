@@ -18,6 +18,7 @@ const elements=new Map(),storage=new Map(),dialogs=[];
 function el(id){if(!elements.has(id))elements.set(id,{value:"",innerHTML:"",textContent:"",className:"",querySelector:()=>({}),querySelectorAll:()=>[],showModal(){dialogs.push(id)},close(){},click(){}});return elements.get(id)}
 class FakeFormData{constructor(data){this.data=data?.data||data||{}}get(k){return this.data[k]??null}getAll(k){const x=this.data[k];return Array.isArray(x)?x:x?[x]:[]}*[Symbol.iterator](){yield*Object.entries(this.data)}}
 const ctx=vm.createContext({Cup:C,console,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},sessionStorage:{getItem:()=>null,setItem:()=>{}},document:{getElementById:el,querySelectorAll:()=>[]},window:{addEventListener:()=>{},scrollTo:()=>{}},location:{hash:"",protocol:"file:"},navigator:{},confirm:()=>true,setTimeout:()=>1,clearTimeout:()=>{},FormData:FakeFormData,URL,Blob});
+storage.set("oneUpMatchV2",JSON.stringify({...C.initial(),matchSnapshotVersion:require("./match-snapshot-data.js").version}));
 vm.runInContext(fs.readFileSync(__dirname+"/app.js","utf8"),ctx);const run=s=>vm.runInContext(s,ctx);
 for(const p of ["overview","teams","members","duels","lineup","live","calendar","results","chat","admin"]){run('goto("'+p+'")');assert(el("app").innerHTML.length>300)}
 run('editDuel()');el("editForm").onsubmit({preventDefault(){},target:{data:{teamAId:"1",teamBId:"2",date:"2026-10-17",groups:["A","B"],count0:"1",count1:"0",count2:"1"}}});assert.equal(run("state.duels[0].matches.length"),4);

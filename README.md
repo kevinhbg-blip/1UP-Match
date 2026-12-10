@@ -17,6 +17,16 @@ Die SQL-Datei einmalig für eine neue lokale Datenbank ausführen. Anschließend
 
 Die vollständige bisherige Browser-App ist unter /offline/ erreichbar. Bestehende Browserdaten einer anderen Website zuerst dort als JSON exportieren und in der neuen Offline-App importieren. Unter Admin → „1UP-Match-Daten aus GitHub übernehmen“ können vollständige Turnierdaten zusätzlich in die zentrale Datenbank übernommen werden.
 
+## Spieler und Ergebnisse aus den Bildvorlagen
+
+Beim ersten Start dieser Version erscheinen Greens gegen Golden Youngstars, Red Hot Chilis gegen Backspin und OGs gegen Blackies unter Teamduelle und Live. Die drei Listen enthalten 148 verschiedene Spieler und 81 Matches (27 Doppel und 54 Einzel). Als Live-Demo bleiben 41 Matches offen und 40 beendet; genau die Hälfte ist bei einer ungeraden Gesamtzahl nicht möglich. Die Team-Punkte zählen ausschließlich beendete Demo-Matches.
+
+Die Startzeiten, Startlöcher, Spielerhandicaps und ursprünglichen Endergebnisse stammen aus den drei bereitgestellten Bildern. Das ursprüngliche Spieldatum und die einzelnen Lochverläufe fehlen in den Vorlagen. Deshalb werden Demo-Spieltag und Lochverläufe als simuliert gekennzeichnet. Die ursprünglichen Teamresultate 11:16, 15:12 und 17,5:9,5 bleiben separat sichtbar. Wolfgang Bärenthalers Vorlagenwert „−57“ wird als unklar markiert; die zentrale Demo rechnet vorläufig mit HCP 36. Kein gültiges Spielerhandicap wird daraus abgeleitet.
+
+Der Import erfolgt einmalig und erhält eigene Duelle, Konten, Teamlogos und bearbeitete Mitglieder. Nach einer Löschung bleiben die Beispiele gelöscht. Über Admin → „Bilddaten erneut laden“ (Browser-App) beziehungsweise Admin → Beispieldaten → „Spieler und Ergebnisse aus den Bildern laden“ (zentrale App) lassen sie sich neu erzeugen. Das setzt nur die gekennzeichnete Bild-Demo zurück.
+
+Die transkribierten Quelldaten stehen in `data/match-snapshot.json`. Nach einer Änderung mit `node scripts/build-match-snapshot.mjs` die identischen Browser-Datenskripte erzeugen. Tests prüfen die drei Originalsummen, sämtliche Paarungen und beide Datenmodelle.
+
 ## Prüfung
 
 ```powershell

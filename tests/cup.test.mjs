@@ -5,13 +5,15 @@ const compile=p=>ts.transpile(fs.readFileSync(p,'utf8').replace(/^import .*;\n/g
 const coursePreset=key=>({key,name:key,si:Array.from({length:18},(_,i)=>i+1)});
 const names=['seed','score','teams','migrate','mergeFixture','fixtureLocked','upgradeEntries','reconcile','fixtureSummary','comparison','playerCount','teamAllowance','roundCourse','holeNumber','tagExamples','deleteFixture','deleteMatch','clearExamples','generateExamples','viennaDay','lineupRelease'];
 const model=new Function('coursePreset',compile('app/model.ts')+';return {'+names.join(',')+'};')(coursePreset);
+const snapshot=JSON.parse(fs.readFileSync('data/match-snapshot.json','utf8'));
+const {applyMatchSnapshot}=new Function('snapshot','coursePreset','viennaDay',compile('app/match-snapshot.ts')+';return {applyMatchSnapshot};')(snapshot,coursePreset,model.viennaDay);
 const authNames=['digest','passwordHash','checkPassword','session','createSession','authDefaults'];
 const auth=new Function(compile('app/cup-auth.ts')+';return {'+authNames.join(',')+'};')();
-let state=auth.authDefaults(model.upgradeEntries(model.seed('owner')));state.auth.admin=await auth.passwordHash('old-admin-password');let row={data:JSON.stringify(state),revision:0};
+let state=auth.authDefaults(model.upgradeEntries(model.seed('owner')));state.auth.admin=await auth.passwordHash('old-admin-password');state.matchSnapshotVersion=snapshot.version;let row={data:JSON.stringify(state),revision:0};
 const env={DB:{prepare(sql){return {bind(...args){return {async first(){return structuredClone(row)},async run(){if(sql.startsWith('UPDATE')){if(args[2]!==row.revision)return {meta:{changes:0}};row={data:args[0],revision:row.revision+1};}return {meta:{changes:1}};}};}};}}};
 const legacyImport=new Function('teams','mergeFixture',compile('app/legacy-import.ts')+';return importLegacy;')(model.teams,model.mergeFixture);
 const {publicBranding,validateBranding}=await import('data:text/javascript,'+encodeURIComponent(ts.transpile(fs.readFileSync('app/venues.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022})));
-const api=new Function('publicBranding','validateBranding','importLegacy','env',...names,...authNames,'coursePreset',compile('app/api/cup/route.ts')+';return {GET,POST};')(publicBranding,validateBranding,legacyImport,env,...names.map(k=>model[k]),...authNames.map(k=>auth[k]),coursePreset);
+const api=new Function('applyMatchSnapshot','publicBranding','validateBranding','importLegacy','env',...names,...authNames,'coursePreset',compile('app/api/cup/route.ts')+';return {GET,POST};')(applyMatchSnapshot,publicBranding,validateBranding,legacyImport,env,...names.map(k=>model[k]),...authNames.map(k=>auth[k]),coursePreset);
 const request=(cookie='',token='',uid='')=>({headers:{...(cookie?{cookie}:{}),...(uid?{'oai-authenticated-user-id':uid}:{})},url:'https://example.test/api/cup?token='+token});
 async function get(cookie='',token='',uid=''){const q=request(cookie,token,uid);const response=await api.GET(new Request(q.url,{headers:q.headers}));assert.equal(response.status,200);return response.json();}
 async function post(body,cookie='',token='',uid=''){const q=request(cookie,token,uid);const response=await api.POST(new Request(q.url,{method:'POST',headers:{...q.headers,'Content-Type':'application/json'},body:JSON.stringify({revision:row.revision,...body})}));return {status:response.status,body:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};}
@@ -124,6 +126,17 @@ denied(await post({action:'branding',branding:{venueId:'unknown',sponsorName:'',
 denied(await post({action:'branding',branding:{venueId:null,sponsorName:'',sponsorLogo:'https://untrusted.test/logo.svg'}},admin));
 assert.deepEqual(JSON.parse(row.data).fixtures.map(f=>({id:f.id,venue:f.venue,course:f.course})),venueBefore);
 console.log('Passed: admin-only venue settings, six clubs, clearing selection, public branding and preserved fixtures.');
+
+// The source-data import is permission checked, and a one-time migration survives clearing.
+denied(await post({action:'snapshot-load',day:'2026-12-10'}));
+const preservedReal=JSON.parse(row.data).fixtures.filter(f=>!f.demo).map(f=>f.id);
+ok(await post({action:'snapshot-load',day:'2026-12-10'},admin));
+d=await get();let sourceMatches=d.matches.filter(m=>m.snapshotVersion);assert.equal(sourceMatches.length,81);assert.equal(sourceMatches.filter(m=>!model.score(m).end).length,41);assert.equal(sourceMatches.filter(m=>model.score(m).end).length,40);assert.ok(sourceMatches[0].pa[0]!=='Aufstellung noch gesperrt');
+for(const id of preservedReal)assert.ok(d.fixtures.some(f=>f.id===id));
+const unmarked=JSON.parse(row.data);delete unmarked.matchSnapshotVersion;row.data=JSON.stringify(unmarked);
+d=await get();assert.equal(d.matches.filter(m=>m.snapshotVersion).length,81);assert.equal(JSON.parse(row.data).matchSnapshotVersion,snapshot.version);
+ok(await post({action:'demo-clear'},admin));d=await get();assert.equal(d.matches.filter(m=>m.snapshotVersion).length,0);
+console.log('Passed: screenshot API import, admin-only reload, public demo names, 41 live / 40 final, existing duels retained, one-time migration and persistent clearing.');
 
 ok(await post({action:'admin-pin',password:'0809'},admin));assert.equal((await get(admin)).admin,false);
 r=await post({action:'login',kind:'admin',password:'0809'});ok(r);admin=r.cookie;ok(await post({action:'logout'},admin));assert.equal((await get(admin)).admin,false);

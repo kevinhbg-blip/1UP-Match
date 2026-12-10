@@ -28,7 +28,7 @@ const LiveOverview=require('../app/live-overview.tsx').default;
 data.admin=true;html=renderToStaticMarkup(React.createElement(LiveOverview,{data,daily:true,open:()=>{},action:()=>{},busy:false}));
 assert.ok(html.includes('Alle Teamduelle'));assert.ok(html.includes('automatische Aktualisierung alle 5 Sekunden'));assert.equal((html.match(/class="duelboard"/g)||[]).length,3);assert.equal((html.match(/class="boardmatch /g)||[]).length,48);assert.equal((html.match(/Teamduell löschen/g)||[]).length,3);assert.ok(html.includes('Gewonnene Matches'));
 data.admin=false;html=renderToStaticMarkup(React.createElement(LiveOverview,{data,daily:true,open:()=>{}}));assert.ok(!html.includes('Teamduell löschen'));
-html=renderToStaticMarkup(React.createElement(require('../app/fixture-actions.tsx').DemoControls,{data,action:()=>{},busy:false}));assert.ok(html.includes('Neue Beispieldaten erzeugen'));assert.ok(html.includes('Alle Beispieldaten löschen'));
+html=renderToStaticMarkup(React.createElement(require('../app/fixture-actions.tsx').DemoControls,{data,action:()=>{},busy:false}));assert.ok(html.includes('Spieler und Ergebnisse aus den Bildern laden'));assert.ok(html.includes('Alle Beispieldaten löschen'));
 console.log('Passed: daily page shows three concurrent duels, all 48 matches and six teams; delete buttons are admin-only and example controls render.');
 
 const MatchPlan=require('../app/match-plan.tsx').default;

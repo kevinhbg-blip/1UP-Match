@@ -16,12 +16,12 @@ s.duels=[];const groups=new Map();
 (raw.matches||[]).forEach(m=>{const k=m.duelId||m.enc||"Bestehendes Duell";if(!groups.has(k)){const names=(m.enc||"").split(" vs. ");const find=(id,n,fallback)=>s.teams.find(t=>t.id===String(id))?.id||s.teams.find(t=>t.name===n)?.id||s.teams[fallback]?.id;groups.set(k,{id:uid(),teamAId:find(m.teamAId,names[0],0),teamBId:find(m.teamBId,names[1],1),label:m.enc||"",date:"",signatures:{},matches:[]});s.duels.push(groups.get(k))}
 groups.get(k).matches.push({id:String(m.id),group:m.group||"A",format:m.format==="Foursome"?"Klassischer Vierer":m.format,playerA:[],playerB:[],legacyA:m.a,legacyB:m.b,holes:(m.holes||Array(18).fill(0)).map(v=>v===1||v===-1?v:0),played:(m.holes||Array(18).fill(0)).map(v=>v!==0),status:m.status==="Beendet"?"done":m.status==="LIVE"?"live":"pending"})});
 }
-s.duels=s.duels.map(d=>({...d,id:String(d.id),teamAId:String(d.teamAId),teamBId:String(d.teamBId),signatures:d.signatures||{},matches:(d.matches||[]).map(m=>({...m,id:String(m.id),group:GROUPS.includes(m.group)?m.group:"A",playerA:(m.playerA||[]).map(String),playerB:(m.playerB||[]).map(String),holes:Array.from({length:18},(_,i)=>[1,-1].includes(m.holes?.[i])?m.holes[i]:0),played:Array.from({length:18},(_,i)=>m.played?.[i]??(m.holes?.[i]!==0&&m.holes?.[i]!==undefined)),status:["pending","live","done"].includes(m.status)?m.status:"pending"}))}));
+s.duels=s.duels.map(d=>({...d,id:String(d.id),teamAId:String(d.teamAId),teamBId:String(d.teamBId),signatures:d.signatures||{},matches:(d.matches||[]).map(m=>({...m,id:String(m.id),group:m.snapshotVersion?"":GROUPS.includes(m.group)?m.group:"A",playerA:(m.playerA||[]).map(String),playerB:(m.playerB||[]).map(String),holes:Array.from({length:18},(_,i)=>[1,-1].includes(m.holes?.[i])?m.holes[i]:0),played:Array.from({length:18},(_,i)=>m.played?.[i]??(m.holes?.[i]!==0&&m.holes?.[i]!==undefined)),status:["pending","live","done"].includes(m.status)?m.status:"pending"}))}));
 s.events=(s.events||[]).map((e,i)=>Array.isArray(e)?{id:String(i),title:e[1],date:"",time:e[0],location:e[3],rsvp:false}:{...e,id:String(e.id)});
 s.messages=(s.messages||[]).map(m=>typeof m==="string"?{id:uid(),text:m,channel:"team",teamId:s.teams[0]?.id,author:"Import",at:""}:m);
 s.photos=Array.isArray(s.photos)?s.photos:[];s.sponsors=(Array.isArray(s.sponsors)?s.sponsors:[]).map(p=>({id:String(p.id||uid()),name:String(p.name||""),text:String(p.text||""),url:safeSponsorUrl(p.url),logo:validLogo(p.logo)?p.logo:"",active:p.active!==false}));return s;
 }
-const drive=m=>m.format==="Klassischer Vierer"&&m.group!=="A";
+const drive=m=>!m.snapshotVersion&&m.format==="Klassischer Vierer"&&m.group!=="A";
 const started=m=>m.status!=="pending"||m.played.some(Boolean);
 function newMatch(group,format){return {id:uid(),group,format,playerA:[],playerB:[],holes:Array(18).fill(0),played:Array(18).fill(false),status:"pending"}}
 function configure(d,groups,counts){
@@ -63,8 +63,41 @@ s.players.push({id,name,teamId:t.id,hcp,status:"Aktiv",role:"Mitglied",club:"Gol
 s.demoRosterVersion=1;return true;
 }
 
-const api={safeSponsorUrl,populateDemoPlayers,validLogo,GROUPS,FORMATS,uid,clone,initial,normalize,drive,started,newMatch,configure,score,points,duelScore,leaderboard,handicap,parseCSV};
+
+// Add the user-provided field once, preserving edited matches and real club data.
+function applyMatchSnapshot(s,day,reload=false){
+const snapshot=typeof module!=="undefined"?require("./match-snapshot-data.js"):root.CupMatchSnapshot;
+if(!snapshot||!reload&&s.matchSnapshotVersion===snapshot.version)return false;
+day=day||new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Vienna"});
+if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day+"T12:00:00Z").toISOString().slice(0,10)!==day)throw Error("Gültigen Demo-Spieltag wählen.");
+const key=v=>String(v).toLocaleLowerCase("de-AT").replace(/[’'\s.]/g,"");
+const aliases={redhotchillis:"redhotchilis",bachspin:"backspin"};
+const teamKey=v=>aliases[key(v)]||key(v),mapped={};
+for(const name of Object.keys(snapshot.players)){let t=s.teams.find(t=>teamKey(t.name)===key(name));if(!t){t={id:uid(),name,color:"#28584a",captain:""};s.teams.push(t)}mapped[name]=t.id;}
+// Only the explicitly identified screenshot samples are replaced by a manual reload.
+s.duels=s.duels.filter(d=>!d.snapshotVersion);
+const used=new Set(s.duels.flatMap(d=>d.matches.flatMap(m=>[...m.playerA,...m.playerB])));
+s.players=s.players.filter(p=>!p.demo||used.has(p.id));
+const member={};
+for(const [name,list] of Object.entries(snapshot.players))for(const raw of list){
+const teamId=mapped[name];let p=s.players.find(p=>p.teamId===teamId&&key(p.name)===key(raw.name));
+if(!p){p={id:"snapshot-"+key(name)+"-"+raw.id,name:raw.name,teamId,hcp:raw.hcp===null?"":String(raw.hcp),status:"Aktiv",role:"Mitglied",club:"Golf Resort Kremstal",group:"",snapshotMember:true,...(raw.hcp===null?{hcpNote:raw.hcpNote,sourceHcp:raw.sourceHcp}:{})};s.players.push(p);}
+member[name+":"+raw.id]=p.id;
+}
+let index=0;
+for(const fixture of snapshot.fixtures){
+const d={id:"snapshot-"+fixture.id,teamAId:mapped[fixture.a],teamBId:mapped[fixture.b],date:day,signatures:{},snapshotVersion:snapshot.version,sourceTotal:fixture.sourceTotal,sourceFile:fixture.sourceFile,matches:[]};
+for(const row of fixture.matches){
+const live=index%2===0,[margin,left]=row.winner==="D"?[0,0]:row.result.split(" & ").map(Number),total=18-left,played=live?Math.min(total-2,4+index%9):total,sign=row.winner==="B"?-1:1;
+const holes=Array.from({length:18},(_,i)=>i>=played?0:(sign*(Math.floor((i+1)*margin/total)-Math.floor(i*margin/total))||0));
+d.matches.push({id:d.id+"-"+row.slot,group:"",format:row.format,playerA:row.a.map(id=>member[fixture.a+":"+id]),playerB:row.b.map(id=>member[fixture.b+":"+id]),holes,played:Array.from({length:18},(_,i)=>i<played),status:live?"live":"done",startHole:row.startHole,time:row.time,snapshotVersion:snapshot.version,simulatedHoles:true,sourceResult:{label:row.result,winner:row.winner},hcpA:row.a.map(id=>snapshot.players[fixture.a].find(p=>p.id===id).hcp),hcpB:row.b.map(id=>snapshot.players[fixture.b].find(p=>p.id===id).hcp)});index++;
+}
+s.duels.push(d);
+}
+s.matchSnapshotVersion=snapshot.version;return true;
+}
+
+const api={applyMatchSnapshot,safeSponsorUrl,populateDemoPlayers,validLogo,GROUPS,FORMATS,uid,clone,initial,normalize,drive,started,newMatch,configure,score,points,duelScore,leaderboard,handicap,parseCSV};
 if(typeof module!=="undefined")module.exports=api;else root.Cup=api;
 })(globalThis);
-
 
