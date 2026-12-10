@@ -53,7 +53,7 @@ const elements=new Map();const el=id=>{if(!elements.has(id))elements.set(id,{inn
 const ctx=vm.createContext({Cup:C,console,localStorage:{getItem:()=>null,setItem:()=>{}},sessionStorage:{getItem:()=>null},document:{getElementById:el,querySelectorAll:()=>[]},window:{addEventListener(){},scrollTo(){}},location:{hash:'',protocol:'file:'},navigator:{},confirm:()=>true,setTimeout:()=>1,clearTimeout(){},URL,Blob});
 vm.runInContext(fs.readFileSync('app.js','utf8'),ctx);
 vm.runInContext('goto("duels")',ctx);assert.match(el('app').innerHTML,/Maximilian Fesel/);assert.match(el('app').innerHTML,/11 : 16/);assert.match(el('app').innerHTML,/Live-Demo/);
-vm.runInContext('goto("live")',ctx);assert.match(el('app').innerHTML,/Alle Teamduelle/);assert.match(el('app').innerHTML,/41 Matches live/);assert.match(el('app').innerHTML,/Wolfgang Bärenthaler/);assert.match(el('app').innerHTML,/Bildvorlage/);assert.equal((el('app').innerHTML.match(/class="snapshot-row"/g)||[]).length,41);
+vm.runInContext('goto("live")',ctx);assert.match(el('app').innerHTML,/Alle Teamduelle/);assert.match(el('app').innerHTML,/41 Matches live/);assert.match(el('app').innerHTML,/Wolfgang Bärenthaler/);assert.match(el('app').innerHTML,/Bildvorlage/);assert.equal((el('app').innerHTML.match(/class="snapshot-row live-match-card/g)||[]).length,41);
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const serverData=auth.authDefaults({...s,fixtures:s.fixtures.filter(f=>f.snapshotVersion),matches:s.matches.filter(m=>m.snapshotVersion)});serverData.lineupRelease=model.lineupRelease(serverData);
 const html=renderToStaticMarkup(React.createElement(require('../app/live-overview.tsx').default,{data:serverData,open(){},daily:true}));
