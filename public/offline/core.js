@@ -117,7 +117,15 @@ function matchTiming(m,now=Date.now()){
  return {hole,played,total,ended,startTime,startLabel:Number.isFinite(actual)||m.simulatedHoles?'Start':'Start (Plan)',duration,durationMode:mode,durationLabel:mode==='demo'?'Dauer (ca.)':'Dauer',holeLabel:ended?`Beendet · Loch ${hole}`:played||m.status==='live'?`Loch ${hole}`:`Startloch ${hole}`};
 }
 
-const api={matchTiming,applyMatchSnapshot,safeSponsorUrl,populateDemoPlayers,validLogo,GROUPS,FORMATS,uid,clone,initial,normalize,drive,started,newMatch,configure,score,points,duelScore,leaderboard,handicap,parseCSV};
+// Shared stroke-report rules (mirrors app/stroke-input.ts).
+function validStrokeReport(r){return r&&[r.a,r.b].every(v=>v==='X'||Number.isInteger(v)&&v>=1&&v<=30)&&[r.giveA,r.giveB].every(v=>Number.isInteger(v)&&v>=0&&v<=10);}
+function strokeWinner(r){if(!validStrokeReport(r))throw Error('Schläge 1–30 oder X und Vorgaben 0–10 eingeben.');if(r.a==='X'&&r.b==='X')return 0;if(r.a==='X')return -1;if(r.b==='X')return 1;const a=r.a-r.giveA,b=r.b-r.giveB;return a===b?0:a<b?1:-1;}
+function strokeComparison(m,i){const a=m.strokeReports?.A?.[i]??null,b=m.strokeReports?.B?.[i]??null;if(!a&&!b)return null;return {a,b,status:m.verify===false?'direct':!a||!b?'pending':['a','b','giveA','giveB'].every(k=>a[k]===b[k])?'agreed':'conflict'};}
+function strokeArrays(m){const n=m.holes.length;m.entries??={A:m.holes.map((v,i)=>m.played&&!m.played[i]?null:v),B:m.holes.map((v,i)=>m.played&&!m.played[i]?null:v)};m.strokeReports??={A:Array(n).fill(null),B:Array(n).fill(null)};}
+function recordStrokes(m,side,hole,report){if(!['A','B'].includes(side)||!Number.isInteger(hole)||hole<0||hole>=m.holes.length||!validStrokeReport(report))throw Error('Ungültige Spielereingabe.');strokeArrays(m);m.strokeReports[side][hole]={a:report.a,b:report.b,giveA:report.giveA,giveB:report.giveB};const winner=strokeWinner(report);m.entries[side][hole]=winner;const c=strokeComparison(m,hole);if(m.verify===false)m.holes[hole]=winner;else m.holes[hole]=c?.status==='agreed'?winner:null;return c;}
+function toggleStrokeVerification(m,value,side){if(typeof value!=='boolean'||!['A','B'].includes(side))throw Error('Ungültiger Abgleich.');strokeArrays(m);m.verify=value;for(let i=0;i<m.holes.length;i++){const c=strokeComparison(m,i);if(!value){const r=m.strokeReports[side][i]||m.strokeReports[side==='A'?'B':'A'][i];if(r)m.holes[i]=strokeWinner(r);else if(m.holes[i]===null)m.holes[i]=m.entries[side][i]??m.entries[side==='A'?'B':'A'][i]??null;}else if(c)m.holes[i]=c.status==='agreed'?strokeWinner(c.a):null;else {const a=m.entries.A[i],b=m.entries.B[i];m.holes[i]=a!==null&&a===b?a:null;}}}
+
+const api={validStrokeReport,strokeWinner,strokeComparison,strokeArrays,recordStrokes,toggleStrokeVerification,matchTiming,applyMatchSnapshot,safeSponsorUrl,populateDemoPlayers,validLogo,GROUPS,FORMATS,uid,clone,initial,normalize,drive,started,newMatch,configure,score,points,duelScore,leaderboard,handicap,parseCSV};
 if(typeof module!=="undefined")module.exports=api;else root.Cup=api;
 })(globalThis);
 

@@ -4,7 +4,8 @@ import ts from 'typescript';
 const compile=p=>ts.transpile(fs.readFileSync(p,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,''),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None});
 const coursePreset=key=>({key,name:key,si:Array.from({length:18},(_,i)=>i+1)});
 const names=['seed','score','teams','migrate','mergeFixture','fixtureLocked','upgradeEntries','reconcile','fixtureSummary','comparison','playerCount','teamAllowance','roundCourse','holeNumber','tagExamples','deleteFixture','deleteMatch','clearExamples','generateExamples','viennaDay','lineupRelease'];
-const model=new Function('coursePreset',compile('app/model.ts')+';return {'+names.join(',')+'};')(coursePreset);
+const stroke=new Function(compile('app/stroke-input.ts')+';return {strokeComparison,recordStrokes,toggleStrokeVerification};')();
+const model=new Function('coursePreset','strokeComparison',compile('app/model.ts')+';return {'+names.join(',')+'};')(coursePreset,stroke.strokeComparison);
 const snapshot=JSON.parse(fs.readFileSync('data/match-snapshot.json','utf8'));
 const {applyMatchSnapshot}=new Function('snapshot','coursePreset','viennaDay',compile('app/match-snapshot.ts')+';return {applyMatchSnapshot};')(snapshot,coursePreset,model.viennaDay);
 const authNames=['digest','passwordHash','checkPassword','session','createSession','authDefaults'];
@@ -13,7 +14,7 @@ let state=auth.authDefaults(model.upgradeEntries(model.seed('owner')));state.aut
 const env={DB:{prepare(sql){return {bind(...args){return {async first(){return structuredClone(row)},async run(){if(sql.startsWith('UPDATE')){if(args[2]!==row.revision)return {meta:{changes:0}};row={data:args[0],revision:row.revision+1};}return {meta:{changes:1}};}};}};}}};
 const legacyImport=new Function('teams','mergeFixture',compile('app/legacy-import.ts')+';return importLegacy;')(model.teams,model.mergeFixture);
 const {publicBranding,validateBranding}=await import('data:text/javascript,'+encodeURIComponent(ts.transpile(fs.readFileSync('app/venues.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022})));
-const api=new Function('applyMatchSnapshot','publicBranding','validateBranding','importLegacy','env',...names,...authNames,'coursePreset',compile('app/api/cup/route.ts')+';return {GET,POST};')(applyMatchSnapshot,publicBranding,validateBranding,legacyImport,env,...names.map(k=>model[k]),...authNames.map(k=>auth[k]),coursePreset);
+const api=new Function('recordStrokes','toggleStrokeVerification','applyMatchSnapshot','publicBranding','validateBranding','importLegacy','env',...names,...authNames,'coursePreset',compile('app/api/cup/route.ts')+';return {GET,POST};')(stroke.recordStrokes,stroke.toggleStrokeVerification,applyMatchSnapshot,publicBranding,validateBranding,legacyImport,env,...names.map(k=>model[k]),...authNames.map(k=>auth[k]),coursePreset);
 const request=(cookie='',token='',uid='')=>({headers:{...(cookie?{cookie}:{}),...(uid?{'oai-authenticated-user-id':uid}:{})},url:'https://example.test/api/cup?token='+token});
 async function get(cookie='',token='',uid=''){const q=request(cookie,token,uid);const response=await api.GET(new Request(q.url,{headers:q.headers}));assert.equal(response.status,200);return response.json();}
 async function post(body,cookie='',token='',uid=''){const q=request(cookie,token,uid);const response=await api.POST(new Request(q.url,{method:'POST',headers:{...q.headers,'Content-Type':'application/json'},body:JSON.stringify({revision:row.revision,...body})}));return {status:response.status,body:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};}
@@ -137,6 +138,31 @@ const unmarked=JSON.parse(row.data);delete unmarked.matchSnapshotVersion;row.dat
 d=await get();assert.equal(d.matches.filter(m=>m.snapshotVersion).length,81);assert.equal(JSON.parse(row.data).matchSnapshotVersion,snapshot.version);
 ok(await post({action:'demo-clear'},admin));d=await get();assert.equal(d.matches.filter(m=>m.snapshotVersion).length,0);
 console.log('Passed: screenshot API import, admin-only reload, public demo names, 41 live / 40 final, existing duels retained, one-time migration and persistent clearing.');
+
+// Independent player tokens can report and toggle only their own match.
+const rawState=JSON.parse(row.data),rawFixture={id:'raw-fixture',a:model.teams[0],b:model.teams[1],formats:['Einzel'],lineups:{},signatures:{},date:'2026-12-10T09:00:00Z'};rawState.fixtures.push(rawFixture);
+const rawMatch={id:'raw-strokes',fixtureId:rawFixture.id,a:rawFixture.a,b:rawFixture.b,pa:['Test A'],pb:['Test B'],playersA:[{hcp:0}],playersB:[{hcp:0}],format:'Einzel',totalHoles:18,holes:Array(18).fill(null),entries:{A:Array(18).fill(null),B:Array(18).fill(null)},verify:true,playerA:'raw-a-token',playerB:'raw-b-token',date:'2026-12-10T09:00:00Z'};
+rawFixture.signatures={};rawState.matches.push(rawMatch);row.data=JSON.stringify(rawState);
+const report={a:5,b:6,giveA:0,giveB:0};
+denied(await post({action:'stroke-entry',id:rawMatch.id,side:'A',hole:0,report}));
+denied(await post({action:'match-verification',id:rawMatch.id,verify:false}));
+ok(await post({action:'stroke-entry',id:rawMatch.id,side:'B',hole:0,report},'','raw-a-token'));
+let raw=(await get('','raw-a-token')).matches.find(m=>m.id===rawMatch.id);assert.equal(raw.holes[0],null);assert.equal(raw.strokeReports.B[0],null);assert.equal(raw.entries.A[0],1);
+// Same winner but different raw values must still be a conflict.
+ok(await post({action:'stroke-entry',id:raw.id,hole:0,report:{...report,b:7}},'','raw-b-token'));
+raw=(await get()).matches.find(m=>m.id===raw.id);assert.equal(model.comparison(raw,0).status,'conflict');assert.equal(raw.holes[0],null);
+ok(await post({action:'match-verification',id:raw.id,verify:false},'','raw-a-token'));
+raw=(await get()).matches.find(m=>m.id===raw.id);assert.equal(raw.holes[0],1);assert.equal(raw.verify,false);assert.equal(raw.strokeReports.B[0].b,7);
+ok(await post({action:'match-verification',id:raw.id,verify:true},'','raw-b-token'));
+raw=(await get()).matches.find(m=>m.id===raw.id);assert.equal(raw.holes[0],null);assert.equal(model.comparison(raw,0).status,'conflict');
+ok(await post({action:'stroke-entry',id:raw.id,hole:0,report},'','raw-b-token'));
+raw=(await get()).matches.find(m=>m.id===raw.id);assert.equal(raw.holes[0],1);assert.equal(model.comparison(raw,0).status,'agreed');
+denied(await post({action:'stroke-entry',id:raw.id,hole:1,report:{...report,a:0}},'','raw-a-token'));
+denied(await post({action:'stroke-entry',id:raw.id,hole:18,report},'','raw-a-token'));
+const lockedRaw=JSON.parse(row.data);lockedRaw.fixtures.find(f=>f.id===rawFixture.id).signatures={A:{name:'Signed'}};row.data=JSON.stringify(lockedRaw);
+denied(await post({action:'stroke-entry',id:raw.id,hole:0,report},'','raw-a-token'));
+denied(await post({action:'match-verification',id:raw.id,verify:false},'','raw-b-token'));
+console.log('Passed: raw stroke comparison across player sessions, same-winner conflicts, per-match toggle by players, preserved reports, correction, authorization, input validation and signed fixture locks.');
 
 ok(await post({action:'admin-pin',password:'0809'},admin));assert.equal((await get(admin)).admin,false);
 r=await post({action:'login',kind:'admin',password:'0809'});ok(r);admin=r.cookie;ok(await post({action:'logout'},admin));assert.equal((await get(admin)).admin,false);

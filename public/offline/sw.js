@@ -1,4 +1,4 @@
-const CACHE="1up-ryder-merged-live-cards-v5";
+const CACHE="1up-ryder-merged-player-entry-v6";
 const ASSETS=["./","./index.html","./core.js","./match-snapshot-data.js","./app.js","./styles.css","./icon.svg","./manifest.webmanifest","./merged.css","./club-bridge.js"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith("ryder-cup-")||k.startsWith("1up-rebuild-")||k.startsWith("1up-ryder-"))&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
