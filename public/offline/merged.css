@@ -1,3 +1,6 @@
 /* Golden Youngstars visual language across the retained GitHub features. */
-:root{--green:#173c30;--green2:#285b45;--sand:#f6f7f3;--cream:#fff;--gold:#c3a258;--ink:#213b33;--muted:#71816e;--line:#dce4d4}
+:root{--green:#087b65;--green2:#086c5b;--sand:#f5f8fa;--cream:#fff;--gold:#087b65;--ink:#10243e;--muted:#65778a;--line:#e1e9ee}
 body{background:var(--sand);color:var(--ink)}h1,h2,h3{font-family:Georgia,serif;font-weight:400;letter-spacing:0}.sidebar,.hero{background:var(--green)}.hero:before{background:var(--gold)}.hero .eyebrow{color:#d7bd80}.hero h2{font-family:Georgia,serif;letter-spacing:-.03em}.hero p{color:#d3dfd5}.btn.primary{background:var(--green);border-color:var(--green)}.embedded .sidebar,.embedded .topbar,.embedded main>footer,.embedded .sponsor-strip{display:none}.embedded main{margin:0;padding:16px;max-width:none}.embedded .page{min-height:400px}.embedded .panel{border-radius:10px}.embedded .header-actions{display:none}@media(max-width:720px){.embedded main{padding:10px}.embedded .album{grid-template-columns:1fr}}
+
+h1,h2,h3{font-family:Arial,Helvetica,sans-serif;font-weight:700}.embedded .dashboard-hero{background:#eef4f7}.embedded .dashboard-hero h2{font-family:Arial,sans-serif;color:#10243e}.embedded .dashboard-hero p{color:#08705b}
+.sidebar{background:#fff!important;color:#10243e}.sidebar .brand em{color:#087b65}.dashboard-leaderboard tbody th{text-transform:none;letter-spacing:0;font-weight:600}.dashboard-hero .dashboard-primary{color:#fff}

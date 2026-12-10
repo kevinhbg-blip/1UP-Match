@@ -61,3 +61,11 @@ const robots=require('../app/robots.txt/route.ts').GET();assert.ok(robots.header
 const sitemap=require('../app/sitemap.xml/route.ts').GET();assert.ok(sitemap.headers.get('Content-Type').includes('application/xml'));
 assert.throws(()=>validateBranding({venueId:null,sponsorName:'',sponsorLogo:'data:image/svg+xml;base64,AAAA'}));
 console.log('Passed: six automatic venue logos, sponsor/site fallbacks, dropdown, metadata, schema and SEO route content types.');
+// Dashboard totals must come from completed matches, including configured points.
+const homeA=model.teams[0],homeB=model.teams[1],homeFixture={id:'home-fixture',a:homeA,b:homeB,date:'2026-12-10T09:00:00Z',formats:['Einzel','Einzel','Einzel']};
+const baseHome={fixtureId:homeFixture.id,a:homeA,b:homeB,pa:['A'],pb:['B'],totalHoles:18,rules:{winPoints:2,drawPoints:.5}};
+const homeData={fixtures:[homeFixture],profiles:{},matches:[{...baseHome,id:'win',holes:Array(18).fill(1)},{...baseHome,id:'draw',holes:Array(18).fill(0)},{...baseHome,id:'live',holes:[1,...Array(17).fill(null)]}]};
+html=renderToStaticMarkup(React.createElement(require('../app/dashboard-home.tsx').default,{data:homeData,branding:{venueId:null},onLive(){},onFixture(){}}));
+assert.ok(html.includes('2,5 : 0,5'));assert.ok(html.includes('>2,5</strong>'));assert.ok(html.includes('3 Matches · 1 live · 2 beendet'));assert.ok(html.includes('Live verfolgen'));assert.ok(html.includes('Teamwertung'));
+html=renderToStaticMarkup(React.createElement(require('../app/live-overview.tsx').default,{data:{...homeData,fixtures:[homeFixture,{...homeFixture,id:'other'}]},fixtureId:homeFixture.id,daily:true,open(){}}));assert.equal((html.match(/class="duelboard"/g)||[]).length,1);
+console.log('Passed: dashboard custom win/draw points, live exclusion, match totals, and fixture navigation.');
