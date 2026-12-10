@@ -141,4 +141,5 @@ console.log('Passed: screenshot API import, admin-only reload, public demo names
 ok(await post({action:'admin-pin',password:'0809'},admin));assert.equal((await get(admin)).admin,false);
 r=await post({action:'login',kind:'admin',password:'0809'});ok(r);admin=r.cookie;ok(await post({action:'logout'},admin));assert.equal((await get(admin)).admin,false);
 for(let i=0;i<8;i++)denied(await post({action:'login',kind:'admin',password:'9999'}));denied(await post({action:'login',kind:'admin',password:'0809'}));
+for(let i=0;i<120;i++)denied(await post({action:'login',username:'flood'+i,password:'wrong-password'}));denied(await post({action:'login',kind:'admin',password:'0809'}));assert.ok(Object.keys(JSON.parse(row.data).auth.failures).length<=8,'failed logins must not grow without bound');
 console.log('Passed: PIN setup/login/logout, hashed credentials, session revocation, captain permissions, private fields, variable match/player counts, staggered starts, 9-hole scoring, configurable handicaps/points, optional reconciliation, shared standings, fixture signing/lock, and login attempt limits.');
