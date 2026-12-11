@@ -32,3 +32,6 @@ run('state.duels=[{id:"real",teamAId:"1",teamBId:"2",signatures:{},matches:[C.ne
 run('handle("hole",matchId+":0:1")');assert.ok(run('state.duels[0].matches[0].startedAt'));run('handle("finish",matchId)');assert.ok(run('state.duels[0].matches[0].finishedAt'));
 run('handle("reopen",matchId)');assert.equal(run('state.duels[0].matches[0].finishedAt'),undefined);run('handle("reset-score",matchId)');assert.equal(run('state.duels[0].matches[0].startedAt'),undefined);
 console.log('PASS: player/logo/score cards, doubles, tee-10 next/current holes, demo estimates, real elapsed time, frozen final duration, timestamp lifecycle, no fabricated historical timing and both adapters.');
+run('Object.assign(state.duels[0].matches[0],{holes:[1,1,...Array(16).fill(0)],played:[...Array(15).fill(true),false,false,false],status:"live"});handle("hole",matchId+":15:1")');
+assert.equal(run('state.duels[0].matches[0].status'),'done');assert.equal(run('C.score(state.duels[0].matches[0]).text'),'3 & 2');assert.match(el('app').innerHTML,/🏆/);assert.match(el('app').innerHTML,/3 &amp; 2/);
+console.log('PASS: entering the winning 16th hole automatically ends the match and renders 3 & 2 with a winner trophy.');
